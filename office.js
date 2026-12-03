@@ -4517,7 +4517,7 @@
       anRow('Missed', comp.missed.length, p.comp.missed.length,
         'Required job/days with no JHA', 'missed'),
       anRow('Compliance rate', rate(comp), rate(p.comp),
-        'Completed ÷ required', 'completed'),
+        'Completed ÷ required', 'required'),
       anRow('Not yet due', comp.upcoming.length, null,
         'Applicable days still ahead in the range', null)
     ]);
@@ -4782,7 +4782,7 @@
     // (Tony, Dec 2 2026: these had no click handler after the Sept redesign
     // moved the cards to data-an-go, so View did nothing.)
     $$('[data-an-drill]').forEach(function (b) {
-      b.onclick = function () { anlDrill(b.getAttribute('data-an-drill')); };
+      b.onclick = function () { anlDrill(b.getAttribute('data-an-drill'), true); };
     });
     // the card itself is the click target
     $$('[data-an-go]').forEach(function (b) {
@@ -4821,12 +4821,15 @@
   /* The jobsite and dates on screen, for a plain "nothing here" message. */
   function anNone(what, jobOnly) {
     var job = anF.job ? (anSrc().jobs || []).filter(function (j) { return j.id === anF.job; })[0] : null;
-    var when = (anF.range || 'week') === 'custom' ? anRangeText() : anRangeLabel();
-    return 'No ' + what + ' for ' + (job ? job.name : 'All jobsites') + (jobOnly ? '' : ', ' + when) + '.';
+    // "this week", "last 30 days"; a custom range reads "from Nov 2 – 8"
+    var when = (anF.range || 'week') === 'custom' ? 'from ' + anRangeText() : anRangeLabel().toLowerCase();
+    return 'No ' + what + ' ' + (job ? 'at ' + job.name : 'at any jobsite') + (jobOnly ? '' : ' ' + when) + '.';
   }
 
-  /* Every drilldown renders the exact records the card counted. */
-  function anlDrill(which) {
+  /* Every drilldown renders the exact records the card counted.
+     fromRow: opened from an All Metrics row, whose number can be a rate or a
+     count of jobs or units rather than of the records listed. */
+  function anlDrill(which, fromRow) {
     var src = anSrc(), LIVE = src.live;
     var comp = anlCompliance(), jha = anlJhaActivity(), tb = src.toolbox ? anlToolbox() : null;
     var title = '', sub = '', body = '';
@@ -4967,9 +4970,9 @@
       var ff = anlFieldForms(), hw = anlHotWork(), lf = anlLifts();
       // One form type (All Metrics > Field Submissions, one row per type).
       var fType = which.indexOf('forms-type:') === 0 ? which.slice(11) : null;
-      var fTitle = fType ? ((ff.types.filter(function (t) { return t.type === fType; })[0] || {}).title || fType) : '';
+      var fTitle = fType !== null ? ((ff.types.filter(function (t) { return t.type === fType; })[0] || {}).title || fType || 'Unnamed form') : '';
       var list =
-        fType ? ff.counted.filter(function (r) { return r.form_type === fType; }) :
+        fType !== null ? ff.counted.filter(function (r) { return r.form_type === fType; }) :
         which === 'forms' ? ff.counted :
         which === 'forms-flagged' ? ff.withDefects :
         which === 'hot-all' ? hw.rows :
@@ -4978,7 +4981,7 @@
         which === 'lift-aerial' ? lf.aerial :
         which === 'lift-forklift' ? lf.forklift : lf.flagged;
       title =
-        fType ? fTitle :
+        fType !== null ? fTitle :
         which === 'forms' ? 'Field submissions' :
         which === 'forms-flagged' ? 'Submissions flagged with defects' :
         which === 'hot-all' ? 'Hot work permits' :
@@ -4987,7 +4990,7 @@
         which === 'lift-aerial' ? 'Aerial lift inspections' :
         which === 'lift-forklift' ? 'Forklift inspections' : 'Lift inspections with defects';
       var noun =
-        fType ? fTitle + ' submissions' :
+        fType !== null ? fTitle + ' submissions' :
         which === 'forms' ? 'field submissions' :
         which === 'forms-flagged' ? 'submissions flagged with defects' :
         which === 'hot-all' ? 'hot work permits' :
@@ -5035,7 +5038,7 @@
         }), anNone(caNoun, true));   // corrective actions follow the jobsite, not the dates
     }
     drawer(title, sub, body + '<p class="small muted" style="margin-top:12px">' +
-      (LIVE ? 'These are the records the card counted.'
+      (LIVE ? (fromRow ? 'These are the records behind this number.' : 'These are the records the card counted.')
             : 'Demo fixture records — this is exactly what the card counted.') + '</p>');
   }
 

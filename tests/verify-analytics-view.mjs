@@ -190,6 +190,13 @@ for (const [engine, launch] of engines) {
       await closeDrawer(p);
       d = await clickView(p, 'Field Submissions', 'Hot Work Permit');
       assert.equal(d.rows, 2); assert.ok(!/Aerial|JHA \(/.test(d.text), 'that form type only');
+      assert.match(d.text, /These are the records behind this number\./, 'row footer wording');
+      await closeDrawer(p);
+      // A rate opens every required day, each marked Completed or Missed.
+      const req = (await viewRows(p)).find((r) => r.metric === 'Required submissions');
+      d = await clickView(p, 'Daily Compliance', 'Compliance rate');
+      assert.match(d.title, /Required daily submissions/);
+      assert.equal(d.rows, Number(req.current), 'Compliance rate lists every required day');
       await closeDrawer(p);
       d = await clickView(p, 'Corrective Actions', 'Total on record');
       assert.equal(d.rows, 3, 'open and closed together');
@@ -209,7 +216,7 @@ for (const [engine, launch] of engines) {
       // Forklift: nothing this week on any job.
       let d = await clickView(p, 'Lift Inspections', 'Forklift');
       assert.equal(d.rows, 0);
-      assert.match(d.empty, /No forklift inspections for All jobsites, This week\./, d.empty);
+      assert.match(d.empty, /^No forklift inspections at any jobsite this week\.$/, d.empty);
       await closeDrawer(p);
       // Purdue only: its aerial is there, IU's hot work is not.
       await p.selectOption('#an-job', PUR);
@@ -219,7 +226,7 @@ for (const [engine, launch] of engines) {
       await closeDrawer(p);
       d = await clickView(p, 'Hot Work', 'Permits submitted');
       assert.equal(d.rows, 0);
-      assert.match(d.empty, /No hot work permits for Purdue Academic Bldg\., This week\./, d.empty);
+      assert.match(d.empty, /^No hot work permits at Purdue Academic Bldg\. this week\.$/, d.empty);
       if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${engine}-view-empty.png`) });
       await closeDrawer(p);
       // Last week: the records are all from today, so every count row is 0.
@@ -228,7 +235,7 @@ for (const [engine, launch] of engines) {
       await p.waitForSelector('.am-g');
       d = await clickView(p, 'Field Submissions', 'Total submissions');
       assert.equal(d.rows, 0);
-      assert.match(d.empty, /No field submissions for All jobsites, Last week\./, d.empty);
+      assert.match(d.empty, /^No field submissions at any jobsite last week\.$/, d.empty);
       await closeDrawer(p);
       assert.deepEqual(p.errors, []);
       await p.context().close();
