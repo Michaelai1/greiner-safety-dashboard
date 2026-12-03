@@ -4482,7 +4482,7 @@
       '<td class="num">' + chg + '</td>' +
       '<td class="src">' + esc(source) + '</td>' +
       '<td class="r">' + (drill
-        ? '<button class="linklike" data-an-drill="' + drill + '">View</button>'
+        ? '<button class="linklike" data-an-drill="' + esc(drill) + '">View</button>'
         : '<span class="muted">—</span>') + '</td></tr>';
   }
   function anGroup(title, rows) {
@@ -4563,7 +4563,7 @@
     ].concat(ff.types.map(function (t) {
       var prev = (p.ff.types.filter(function (x) { return x.type === t.type; })[0] || {}).count;
       return anRow(t.title, t.count, prev === undefined ? null : prev,
-        'Submissions of this form type', 'forms');
+        'Submissions of this form type', 'forms-type:' + t.type);
     })));
 
     html += anGroup('Hot Work', [
@@ -4578,8 +4578,8 @@
 
     html += anGroup('Lift Inspections', [
       anRow('Total inspections', lf.count, p.lf.count, 'form_type aerial or forklift', 'lift-all'),
-      anRow('Aerial lift', lf.aerial.length, p.lf.aerial.length, 'form_type = aerial', 'lift-all'),
-      anRow('Forklift', lf.forklift.length, p.lf.forklift.length, 'form_type = forklift', 'lift-all'),
+      anRow('Aerial lift', lf.aerial.length, p.lf.aerial.length, 'form_type = aerial', 'lift-aerial'),
+      anRow('Forklift', lf.forklift.length, p.lf.forklift.length, 'form_type = forklift', 'lift-forklift'),
       anRow('Units inspected', lf.units.length, p.lf.units.length, 'Distinct asset_id', 'lift-all'),
       anRow('Failed / defects found', lf.flagged.length, p.lf.flagged.length,
         'Inspections with defects recorded', 'lift-flagged')
@@ -4592,7 +4592,7 @@
         : 'Status not closed, from inspection findings', 'ca-open'),
       anRow('Overdue', ca.overdue.length, null, 'Open with a due date before today', 'ca-overdue'),
       anRow('Closed', ca.closed.length, null, 'Status closed', 'ca-closed'),
-      anRow('Total on record', ca.all.length, null, 'All corrective actions with a source record', 'ca-open')
+      anRow('Total on record', ca.all.length, null, 'All corrective actions with a source record', 'ca-all')
     ].concat(src.incidentsLive
       ? [anRow('From incidents', 0, null, 'No incidents have been submitted', null)] : []));
 
@@ -4778,6 +4778,12 @@
           (anSrc().live ? '' : '<p class="small muted" style="margin-top:10px">Demo fixture records.</p>'));
       };
     });
+    // All Metrics: each row's View opens the records that row counted.
+    // (Tony, Dec 2 2026: these had no click handler after the Sept redesign
+    // moved the cards to data-an-go, so View did nothing.)
+    $$('[data-an-drill]').forEach(function (b) {
+      b.onclick = function () { anlDrill(b.getAttribute('data-an-drill')); };
+    });
     // the card itself is the click target
     $$('[data-an-go]').forEach(function (b) {
       var go = function () { anGo(b.getAttribute('data-an-go')); };
@@ -4812,6 +4818,13 @@
     anlDrill(which);
   }
 
+  /* The jobsite and dates on screen, for a plain "nothing here" message. */
+  function anNone(what, jobOnly) {
+    var job = anF.job ? (anSrc().jobs || []).filter(function (j) { return j.id === anF.job; })[0] : null;
+    var when = (anF.range || 'week') === 'custom' ? anRangeText() : anRangeLabel();
+    return 'No ' + what + ' for ' + (job ? job.name : 'All jobsites') + (jobOnly ? '' : ', ' + when) + '.';
+  }
+
   /* Every drilldown renders the exact records the card counted. */
   function anlDrill(which) {
     var src = anSrc(), LIVE = src.live;
@@ -4837,10 +4850,10 @@
               '<td>' + esc(f.work_date) + '</td>' +
               '<td>' + esc(fmtWhen(f.original_submitted_at)) + '</td>' +
               '<td>' + esc(f.original_submitter || '—') + '</td></tr>';
-          }), 'No records.');
+          }), anNone('JHAs'));
       }
       return tableWrap([{ t: 'Job / description' }, { t: 'Work date' }, { t: 'Original submitted' },
-                        { t: 'Revisions' }, { t: 'Status', r: 1 }], famRows(list), 'No records.');
+                        { t: 'Revisions' }, { t: 'Status', r: 1 }], famRows(list), anNone('JHAs'));
     }
 
     if (which === 'required' || which === 'completed' || which === 'missed') {
@@ -4859,7 +4872,7 @@
                 }).join('<br>')
               : '<span class="muted">none</span>') + '</td>' +
             '<td class="r">' + (r.done ? pill('p-ok', 'Completed') : pill('p-bad', 'Missed')) + '</td></tr>';
-        }), 'Nothing in this range.');
+        }), anNone(which === 'missed' ? 'missed daily JHAs' : which === 'completed' ? 'completed daily JHAs' : 'daily JHAs due'));
     } else if (which === 'jha-unique') {
       title = 'Unique JHAs submitted';
       sub = LIVE ? jha.unique + ' JHA' + (jha.unique === 1 ? '' : 's') + ' in this date range'
@@ -4952,18 +4965,36 @@
     else if (which.indexOf('forms-') === 0 || which === 'forms' ||
              which.indexOf('hot-') === 0 || which.indexOf('lift-') === 0) {
       var ff = anlFieldForms(), hw = anlHotWork(), lf = anlLifts();
+      // One form type (All Metrics > Field Submissions, one row per type).
+      var fType = which.indexOf('forms-type:') === 0 ? which.slice(11) : null;
+      var fTitle = fType ? ((ff.types.filter(function (t) { return t.type === fType; })[0] || {}).title || fType) : '';
       var list =
+        fType ? ff.counted.filter(function (r) { return r.form_type === fType; }) :
         which === 'forms' ? ff.counted :
         which === 'forms-flagged' ? ff.withDefects :
         which === 'hot-all' ? hw.rows :
         which === 'hot-flagged' ? hw.flagged :
-        which === 'lift-all' ? lf.rows : lf.flagged;
+        which === 'lift-all' ? lf.rows :
+        which === 'lift-aerial' ? lf.aerial :
+        which === 'lift-forklift' ? lf.forklift : lf.flagged;
       title =
+        fType ? fTitle :
         which === 'forms' ? 'Field submissions' :
         which === 'forms-flagged' ? 'Submissions flagged with defects' :
         which === 'hot-all' ? 'Hot work permits' :
         which === 'hot-flagged' ? 'Hot work flagged for follow-up' :
-        which === 'lift-all' ? 'Lift inspections' : 'Lift inspections with defects';
+        which === 'lift-all' ? 'Lift inspections' :
+        which === 'lift-aerial' ? 'Aerial lift inspections' :
+        which === 'lift-forklift' ? 'Forklift inspections' : 'Lift inspections with defects';
+      var noun =
+        fType ? fTitle + ' submissions' :
+        which === 'forms' ? 'field submissions' :
+        which === 'forms-flagged' ? 'submissions flagged with defects' :
+        which === 'hot-all' ? 'hot work permits' :
+        which === 'hot-flagged' ? 'hot work permits flagged for follow-up' :
+        which === 'lift-all' ? 'lift inspections' :
+        which === 'lift-aerial' ? 'aerial lift inspections' :
+        which === 'lift-forklift' ? 'forklift inspections' : 'lift inspections with defects';
       sub = list.length + ' record' + (list.length === 1 ? '' : 's');
       body = tableWrap([{ t: 'Form' }, { t: 'Job' }, { t: 'Submitted by' }, { t: 'When' },
                         { t: 'Result', r: 1 }],
@@ -4975,12 +5006,16 @@
             '<td class="r">' + (r.has_defects
               ? pill('p-warn', r.defect_count + ' defect' + (r.defect_count === 1 ? '' : 's'))
               : pill('p-ok', 'Pass')) + '</td></tr>';
-        }), 'No records.');
+        }), anNone(noun));
     } else if (which.indexOf('ca-') === 0) {
       var cc = anlCorrective();
-      var cl = which === 'ca-open' ? cc.open : which === 'ca-overdue' ? cc.overdue : cc.closed;
-      title = which === 'ca-open' ? 'Open corrective actions'
+      var cl = which === 'ca-all' ? cc.all : which === 'ca-open' ? cc.open : which === 'ca-overdue' ? cc.overdue : cc.closed;
+      title = which === 'ca-all' ? 'All corrective actions on record'
+            : which === 'ca-open' ? 'Open corrective actions'
             : which === 'ca-overdue' ? 'Overdue corrective actions' : 'Closed corrective actions';
+      var caNoun = which === 'ca-all' ? 'corrective actions on record'
+            : which === 'ca-open' ? 'open corrective actions'
+            : which === 'ca-overdue' ? 'overdue corrective actions' : 'closed corrective actions';
       sub = cl.length + ' action' + (cl.length === 1 ? '' : 's') + (LIVE
         ? ' — failed Safety 101 items and flagged field forms'
         : ' — from inspection findings and report fixes');
@@ -4997,7 +5032,7 @@
             '<td>' + esc(c.due || '—') + '</td>' +
             '<td class="r">' + (c.status === 'closed' ? pill('p-ok', 'Closed')
               : late ? pill('p-bad', 'Overdue') : pill('p-warn', 'Open')) + '</td></tr>';
-        }), 'No corrective actions.');
+        }), anNone(caNoun, true));   // corrective actions follow the jobsite, not the dates
     }
     drawer(title, sub, body + '<p class="small muted" style="margin-top:12px">' +
       (LIVE ? 'These are the records the card counted.'
